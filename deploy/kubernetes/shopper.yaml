@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: shopper
-          image: ghcr.io/jaimegago/shopfront-shopper:1.0.0
+          image: ghcr.io/jaimegago/shopfront-shopper:1.2.0
           env:
             - name: SHOPPER_TARGET
               value: http://web
