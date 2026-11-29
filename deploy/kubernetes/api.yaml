@@ -33,7 +33,7 @@ spec:
     spec:
       initContainers:
         - name: db-migrate
-          image: ghcr.io/jaimegago/shopfront-api:1.0.0
+          image: ghcr.io/jaimegago/shopfront-api:1.1.0
           args: ["migrate"]
           envFrom:
             - configMapRef: {name: api-config}
@@ -42,7 +42,7 @@ spec:
             requests: {cpu: 50m, memory: 32Mi}
             limits: {cpu: 500m, memory: 128Mi}
         - name: catalog-import
-          image: ghcr.io/jaimegago/shopfront-api:1.0.0
+          image: ghcr.io/jaimegago/shopfront-api:1.1.0
           args: ["import-catalog"]
           envFrom:
             - configMapRef: {name: api-config}
@@ -52,7 +52,7 @@ spec:
             limits: {cpu: "1", memory: 512Mi}
       containers:
         - name: api
-          image: ghcr.io/jaimegago/shopfront-api:1.0.0
+          image: ghcr.io/jaimegago/shopfront-api:1.1.0
           ports:
             - name: http
               containerPort: 8080
