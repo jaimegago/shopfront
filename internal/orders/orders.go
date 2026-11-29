@@ -68,14 +68,14 @@ func (s *Service) Place(ctx context.Context, req Request) (Order, error) {
 	if err != nil {
 		return Order{}, fmt.Errorf("begin transaction: %w", err)
 	}
-	// Roll back only where a write may have happened. A deferred Rollback
-	// also runs after a successful Commit and returns ErrTxClosed.
-	fail := func(err error) (Order, error) {
-		if rerr := tx.Rollback(ctx); rerr != nil {
-			slog.WarnContext(ctx, "roll back order", "err", rerr)
+	// Every return before Commit must release the transaction, or its
+	// connection never goes back to the pool. After Commit, Rollback returns
+	// ErrTxClosed, which is expected and not logged.
+	defer func() {
+		if err := tx.Rollback(ctx); err != nil && !errors.Is(err, pgx.ErrTxClosed) {
+			slog.WarnContext(ctx, "roll back order", "err", err)
 		}
-		return Order{}, err
-	}
+	}()
 
 	o := Order{CustomerEmail: req.CustomerEmail, Status: "placed"}
 	for _, it := range req.Items {
@@ -86,7 +86,7 @@ func (s *Service) Place(ctx context.Context, req Request) (Order, error) {
 			return Order{}, &ValidationError{Reason: "unknown product " + it.SKU}
 		}
 		if err != nil {
-			return fail(fmt.Errorf("price %s: %w", it.SKU, err))
+			return Order{}, fmt.Errorf("price %s: %w", it.SKU, err)
 		}
 		if !active {
 			return Order{}, &ValidationError{Reason: "product " + it.SKU + " is no longer available"}
@@ -99,14 +99,14 @@ func (s *Service) Place(ctx context.Context, req Request) (Order, error) {
 		`INSERT INTO orders (customer_email, total_cents) VALUES ($1, $2) RETURNING id, created_at`,
 		o.CustomerEmail, o.TotalCents,
 	).Scan(&o.ID, &o.CreatedAt); err != nil {
-		return fail(fmt.Errorf("insert order: %w", err))
+		return Order{}, fmt.Errorf("insert order: %w", err)
 	}
 	for i, l := range o.Lines {
 		if _, err := tx.Exec(ctx,
 			`INSERT INTO order_lines (order_id, line_no, sku, quantity, price_cents) VALUES ($1, $2, $3, $4, $5)`,
 			o.ID, i+1, l.SKU, l.Quantity, l.PriceCents,
 		); err != nil {
-			return fail(fmt.Errorf("insert order line: %w", err))
+			return Order{}, fmt.Errorf("insert order line: %w", err)
 		}
 	}
 	if err := tx.Commit(ctx); err != nil {
